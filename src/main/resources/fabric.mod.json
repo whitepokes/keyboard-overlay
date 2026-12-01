@@ -1,0 +1,19 @@
+{
+	"schemaVersion": 1,
+	"id": "keyoverlay",
+	"version": "${version}",
+	"name": "Keyboard Overlay",
+	"description": "Shows your movement keys and mouse buttons (with CPS) on screen.",
+	"authors": ["You"],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": ["com.example.keyoverlay.KeyOverlayClient"]
+	},
+	"depends": {
+		"fabricloader": ">=0.18.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
