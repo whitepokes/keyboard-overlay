@@ -6,21 +6,53 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.option.KeyBinding;
 import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayDeque;
 
 public class KeyOverlayClient implements ClientModInitializer {
-	private static final int KEY = 22;      // key box size
-	private static final int GAP = 2;
-	private static final int X = 6;         // top-left of overlay
+	private static final int X = 6;   // overlay top-left
 	private static final int Y = 6;
+	private static final int K = 18;  // key size
+	private static final int S = 20;  // key step (size + gap)
 
 	private static final int BG_OFF = 0x90000000;
-	private static final int BG_ON = 0xB0FFFFFF;
+	private static final int BG_ON = 0xC0FFFFFF;
 	private static final int TXT_OFF = 0xFFFFFFFF;
 	private static final int TXT_ON = 0xFF000000;
+
+	private record Key(String label, int code, int x, int y, int w) {}
+
+	private static final Key[] KEYS = {
+		// numbers
+		new Key("1", GLFW.GLFW_KEY_1, 0, 0, K),
+		new Key("2", GLFW.GLFW_KEY_2, S, 0, K),
+		new Key("3", GLFW.GLFW_KEY_3, S * 2, 0, K),
+		new Key("4", GLFW.GLFW_KEY_4, S * 3, 0, K),
+		new Key("5", GLFW.GLFW_KEY_5, S * 4, 0, K),
+		// Q row
+		new Key("Q", GLFW.GLFW_KEY_Q, 8, S, K),
+		new Key("W", GLFW.GLFW_KEY_W, 8 + S, S, K),
+		new Key("E", GLFW.GLFW_KEY_E, 8 + S * 2, S, K),
+		new Key("R", GLFW.GLFW_KEY_R, 8 + S * 3, S, K),
+		new Key("T", GLFW.GLFW_KEY_T, 8 + S * 4, S, K),
+		// A row
+		new Key("A", GLFW.GLFW_KEY_A, 12, S * 2, K),
+		new Key("S", GLFW.GLFW_KEY_S, 12 + S, S * 2, K),
+		new Key("D", GLFW.GLFW_KEY_D, 12 + S * 2, S * 2, K),
+		new Key("F", GLFW.GLFW_KEY_F, 12 + S * 3, S * 2, K),
+		new Key("G", GLFW.GLFW_KEY_G, 12 + S * 4, S * 2, K),
+		// Shift row
+		new Key("SHIFT", GLFW.GLFW_KEY_LEFT_SHIFT, 0, S * 3, 38),
+		new Key("Z", GLFW.GLFW_KEY_Z, 40, S * 3, K),
+		new Key("X", GLFW.GLFW_KEY_X, 40 + S, S * 3, K),
+		new Key("C", GLFW.GLFW_KEY_C, 40 + S * 2, S * 3, K),
+		// bottom row
+		new Key("CTRL", GLFW.GLFW_KEY_LEFT_CONTROL, 0, S * 4, 28),
+		new Key("ALT", GLFW.GLFW_KEY_LEFT_ALT, 30, S * 4, 22),
+		new Key("SPACE", GLFW.GLFW_KEY_SPACE, 54, S * 4, 46),
+	};
 
 	private final ArrayDeque<Long> leftClicks = new ArrayDeque<>();
 	private final ArrayDeque<Long> rightClicks = new ArrayDeque<>();
@@ -39,10 +71,19 @@ public class KeyOverlayClient implements ClientModInitializer {
 		MinecraftClient mc = MinecraftClient.getInstance();
 		if (mc.options == null || mc.options.hudHidden) return;
 		TextRenderer tr = mc.textRenderer;
+		long win = mc.getWindow().getHandle();
 
+		// Keyboard
+		for (Key k : KEYS) {
+			boolean on = GLFW.glfwGetKey(win, k.code()) == GLFW.GLFW_PRESS;
+			box(ctx, tr, X + k.x(), Y + k.y(), k.w(), K, k.label(), on);
+		}
+
+		// Mouse
 		long now = System.currentTimeMillis();
-		boolean left = mc.options.attackKey.isPressed();
-		boolean right = mc.options.useKey.isPressed();
+		boolean left = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+		boolean right = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
+		boolean mid = GLFW.glfwGetMouseButton(win, GLFW.GLFW_MOUSE_BUTTON_MIDDLE) == GLFW.GLFW_PRESS;
 		if (left && !lastLeft) leftClicks.add(now);
 		if (right && !lastRight) rightClicks.add(now);
 		lastLeft = left;
@@ -50,33 +91,22 @@ public class KeyOverlayClient implements ClientModInitializer {
 		prune(leftClicks, now);
 		prune(rightClicks, now);
 
-		int step = KEY + GAP;
-		// WASD
-		key(ctx, tr, X + step, Y, KEY, KEY, "W", mc.options.forwardKey);
-		key(ctx, tr, X, Y + step, KEY, KEY, "A", mc.options.leftKey);
-		key(ctx, tr, X + step, Y + step, KEY, KEY, "S", mc.options.backKey);
-		key(ctx, tr, X + 2 * step, Y + step, KEY, KEY, "D", mc.options.rightKey);
-
-		// Mouse buttons with CPS
-		int my = Y + 2 * step;
-		int mw = (KEY * 3 + GAP * 2 - GAP) / 2;
-		box(ctx, tr, X, my, mw, KEY + 4, "LMB " + leftClicks.size(), left);
-		box(ctx, tr, X + mw + GAP, my, mw, KEY + 4, "RMB " + rightClicks.size(), right);
-
-		// Space and sprint/sneak
-		int sy = my + KEY + 4 + GAP;
-		int full = KEY * 3 + GAP * 2;
-		key(ctx, tr, X, sy, full, 14, "SPACE", mc.options.jumpKey);
-		key(ctx, tr, X, sy + 16, mw, 14, "SHIFT", mc.options.sneakKey);
-		key(ctx, tr, X + mw + GAP, sy + 16, mw, 14, "SPRINT", mc.options.sprintKey);
+		int mx = X + 100 + 14;
+		int my = Y;
+		// body
+		ctx.fill(mx, my + 28, mx + 40, my + 66, BG_OFF);
+		// buttons (with CPS)
+		box(ctx, tr, mx, my, 19, 26, String.valueOf(leftClicks.size()), left);
+		box(ctx, tr, mx + 21, my, 19, 26, String.valueOf(rightClicks.size()), right);
+		// scroll wheel / middle button
+		ctx.fill(mx + 17, my + 6, mx + 23, my + 18, mid ? BG_ON : 0xFF555555);
+		// labels
+		String cps = "CPS";
+		ctx.drawText(tr, cps, mx + (40 - tr.getWidth(cps)) / 2, my + 42, TXT_OFF, false);
 	}
 
 	private static void prune(ArrayDeque<Long> q, long now) {
 		while (!q.isEmpty() && now - q.peekFirst() > 1000) q.pollFirst();
-	}
-
-	private static void key(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String label, KeyBinding kb) {
-		box(ctx, tr, x, y, w, h, label, kb.isPressed());
 	}
 
 	private static void box(DrawContext ctx, TextRenderer tr, int x, int y, int w, int h, String label, boolean on) {
